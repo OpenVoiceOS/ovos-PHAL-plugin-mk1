@@ -38,6 +38,32 @@ plugin at a virtual faceplate such as
 [ovos-virtual-mark1](https://github.com/OscillateLabsLLC/ovos-virtual-mark1).
 The older `ovos-PHAL-plugin-mk1` key is still read as a fallback.
 
+### Kernel driver backend
+
+When the `mark1-faceplate` kernel driver is bound to the faceplate, it owns the
+serial port and `/dev/ttyAMA0` does not exist. The plugin detects the driver
+directory `/sys/bus/serial/drivers/mark1-faceplate/serial*-0` at start, logs the
+backend it uses, and controls the faceplate through the sysfs attributes. The
+button, the knob and the mic mute key come from the input device
+"Mycroft Mark 1 faceplate" (`BTN_0`, `REL_DIAL`, `KEY_MICMUTE`), and the plugin
+sends the same bus messages as for the serial lines. Menu lines such as
+`unit.reboot` come from the pollable `event` attribute.
+
+Set `"backend": "serial"` to force the serial port, or `"backend": "sysfs"` to
+fail at start when the driver is missing. `driver_dir` changes the driver
+directory. The default `"backend": "auto"` uses the driver when it exists.
+
+The user that runs OVOS must be in the `gpio` group (the driver's udev rule gives
+that group write access to the attributes) and in the `input` group (to read
+`/dev/input/event*`).
+
+The driver has no equivalent for these commands, so the plugin logs them once and
+ignores them: `system.mute`, `system.unmute`, `mouth.viseme`, and the
+temperature of `weather.display` (the icon is shown). `eyes.fill` uses the
+`progress` pattern, `eyes.volume` the `level` pattern, and `eyes.level` scales
+`pattern_brightness`. Text over 48 characters is cut. The firmware update handler
+is not available with the driver.
+
 ### Serial port protocol
 
 See [protocols.txt](./protocols.txt) for the full list of commands you can send to the faceplate.

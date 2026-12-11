@@ -17,6 +17,8 @@ from ovos_i2c_detection import is_mark_1
 from ovos_config import Configuration
 
 from ovos_PHAL_plugin_mk1.arduino import EnclosureReader, EnclosureWriter
+from ovos_PHAL_plugin_mk1.driver import DRIVER_DIR, SysfsReader, SysfsWriter, \
+    find_driver_dir
 from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
     FirmwareUpdateError, build_and_flash
 
@@ -33,7 +35,10 @@ from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
 # PHAL hands a plugin the block stored under its entry-point name; older
 # configs used the package name, so both are honoured
 PLUGIN_CONFIG_KEYS = ("ovos-phal-mk1", "ovos-PHAL-plugin-mk1")
-SERIAL_DEFAULTS = {"port": "/dev/ttyAMA0", "rate": 9600, "timeout": 5.0}
+# "backend": "auto" uses the kernel driver when its sysfs directory exists,
+# "serial" and "sysfs" force one of the two
+SERIAL_DEFAULTS = {"port": "/dev/ttyAMA0", "rate": 9600, "timeout": 5.0,
+                   "backend": "auto", "driver_dir": DRIVER_DIR}
 
 
 def configured_plugin_settings() -> dict:
@@ -76,9 +81,17 @@ class MycroftMark1(PHALPlugin):
         super().__init__(bus=bus, name="ovos-PHAL-plugin-mk1", config=config)
         self.stopped = Event()
         self.config = {**SERIAL_DEFAULTS, **(config or configured_plugin_settings())}
-        self._init_serial()
-        self.reader = EnclosureReader(self.serial, self.bus, self.handle_button_press)
-        self.writer = EnclosureWriter(self.serial, self.bus)
+        self.device_dir = self._find_device_dir()
+        if self.device_dir:
+            LOG.info(f"Using the mark1-faceplate kernel driver at {self.device_dir}")
+            self.serial = None
+            self.reader = SysfsReader(self.device_dir, self.bus, self.handle_button_press)
+            self.writer = SysfsWriter(self.device_dir, self.bus)
+        else:
+            LOG.info("Using the serial port backend")
+            self._init_serial()
+            self.reader = EnclosureReader(self.serial, self.bus, self.handle_button_press)
+            self.writer = EnclosureWriter(self.serial, self.bus)
 
         self._num_pixels = 12 * 2
         self._current_rgb = [(255, 255, 255) for i in range(self._num_pixels)]
@@ -160,6 +173,15 @@ class MycroftMark1(PHALPlugin):
                 services[ser] = True
         return all([services[ser] for ser in services])
 
+    def _find_device_dir(self):
+        backend = self.config.get("backend", "auto")
+        if backend == "serial":
+            return None
+        device_dir = find_driver_dir(self.config.get("driver_dir", DRIVER_DIR))
+        if backend == "sysfs" and not device_dir:
+            raise RuntimeError("backend is sysfs but the mark1-faceplate driver is not bound")
+        return device_dir
+
     def _init_serial(self):
         LOG.info("Connecting to mark1 faceplate")
         try:
@@ -185,6 +207,9 @@ class MycroftMark1(PHALPlugin):
             self.bus.emit(Message("mycroft.mic.listen"))
 
     def on_music(self, message: Optional[Message] = None):
+        if self.device_dir:
+            self.writer.write("mouth.icon=music")
+            return
         MusicIcon(bus=self.bus).display()
 
     def handle_get_color(self, message: Message):
@@ -267,6 +292,9 @@ class MycroftMark1(PHALPlugin):
         """
         triggered by "enclosure.notify.no_internet"
         """
+        if self.device_dir:
+            self.writer.write("mouth.icon=warning")
+            return
         WarningIcon(bus=self.bus).display()
 
     def on_system_reset(self, message: Optional[Message] = None):
@@ -702,6 +730,10 @@ class MycroftMark1AdminPlugin(AdminPlugin, MycroftMark1):
 
     def handle_firmware_update(self, message: Optional[Message] = None):
         message = message or Message("enclosure.firmware.update")
+        if self.device_dir:
+            self.bus.emit(message.reply("enclosure.firmware.update.failed",
+                                        {"error": "the kernel driver owns the serial port"}))
+            return
         if os.geteuid() != 0:
             self.bus.emit(message.reply("enclosure.firmware.update.failed",
                                         {"error": "firmware update requires root"}))
