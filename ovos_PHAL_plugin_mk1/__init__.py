@@ -142,6 +142,18 @@ class MycroftMark1(PHALPlugin):
         # ask the board to report its firmware version, so we know it
         # without waiting for a reboot
         self.writer.write("version")
+        self._end_boot_face()
+
+    def _end_boot_face(self):
+        """Tell the kernel driver that boot is over, so it stops the boot face."""
+        if not self.device_dir:
+            return
+        try:
+            with open(os.path.join(self.device_dir, "stage"), "w") as f:
+                f.write("ready")
+        except OSError as e:
+            # drivers without the stage attribute end the boot face on the first pattern
+            LOG.debug(f"no boot stage attribute: {e}")
 
     def _init_animation(self):
         # change eye color

@@ -395,3 +395,18 @@ def test_plugin_does_not_wait_without_a_declared_faceplate(plugin_factory, tmp_p
                                         "devices_dir": str(devices)})
     slept.assert_not_called()
     assert plugin.device_dir is None
+
+
+def test_end_boot_face_writes_ready(tmp_path):
+    from types import SimpleNamespace
+    from ovos_PHAL_plugin_mk1 import MycroftMark1
+    (tmp_path / "stage").write_text("")
+    MycroftMark1._end_boot_face(SimpleNamespace(device_dir=str(tmp_path)))
+    assert (tmp_path / "stage").read_text() == "ready"
+
+
+def test_end_boot_face_ignores_a_driver_without_stage(tmp_path):
+    from types import SimpleNamespace
+    from ovos_PHAL_plugin_mk1 import MycroftMark1
+    MycroftMark1._end_boot_face(SimpleNamespace(device_dir=str(tmp_path / "missing")))
+    MycroftMark1._end_boot_face(SimpleNamespace(device_dir=None))
