@@ -17,8 +17,8 @@ from ovos_i2c_detection import is_mark_1
 from ovos_config import Configuration
 
 from ovos_PHAL_plugin_mk1.arduino import EnclosureReader, EnclosureWriter
-from ovos_PHAL_plugin_mk1.driver import DRIVER_DIR, SysfsReader, SysfsWriter, \
-    find_driver_dir
+from ovos_PHAL_plugin_mk1.driver import DEVICES_DIR, DRIVER_DIR, SysfsReader, \
+    SysfsWriter, faceplate_declared, find_driver_dir
 from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
     FirmwareUpdateError, build_and_flash
 
@@ -37,11 +37,12 @@ from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
 PLUGIN_CONFIG_KEYS = ("ovos-phal-mk1", "ovos-PHAL-plugin-mk1")
 # "backend": "auto" uses the kernel driver when its sysfs directory exists,
 # "serial" and "sysfs" force one of the two
-# "driver_wait_s": in auto mode, how long to wait at start for the driver when
-# neither it nor the serial port exists yet (boot order)
+# "driver_wait_s": how long to wait at start for the driver to bind when the
+# device tree declares the faceplate (boot order); "devices_dir" is where the
+# serdev devices are listed
 SERIAL_DEFAULTS = {"port": "/dev/ttyAMA0", "rate": 9600, "timeout": 5.0,
                    "backend": "auto", "driver_dir": DRIVER_DIR,
-                   "driver_wait_s": 30}
+                   "driver_wait_s": 30, "devices_dir": DEVICES_DIR}
 
 
 def configured_plugin_settings() -> dict:
@@ -62,9 +63,11 @@ class MycroftMark1Validator:
         cfg = config or configured_plugin_settings()
         if cfg.get("enabled") is True:
             return True
-        # the driver owns the serial port, so is_mark_1() cannot open it
-        if cfg.get("backend", "auto") != "serial" and \
-                find_driver_dir(cfg.get("driver_dir", DRIVER_DIR)):
+        # the driver owns the serial port, so is_mark_1() cannot open it; the
+        # faceplate device exists in the device tree before the driver binds
+        if cfg.get("backend", "auto") != "serial" and (
+                find_driver_dir(cfg.get("driver_dir", DRIVER_DIR)) or
+                faceplate_declared(cfg.get("devices_dir", DEVICES_DIR))):
             return True
         return is_mark_1()
 
@@ -188,11 +191,9 @@ class MycroftMark1(PHALPlugin):
             return None
         driver_dir = self.config.get("driver_dir", DRIVER_DIR)
         device_dir = find_driver_dir(driver_dir)
-        port = self.config.get("port", "/dev/ttyAMA0")
-        serial_missing = "://" not in port and not os.path.exists(port)
-        if not device_dir and (backend == "sysfs" or (backend == "auto" and serial_missing)):
-            LOG.info(f"The mark1-faceplate driver is not bound and {port} is "
-                     f"{'missing' if serial_missing else 'present'}, waiting for the driver")
+        declared = faceplate_declared(self.config.get("devices_dir", DEVICES_DIR))
+        if not device_dir and (backend == "sysfs" or declared):
+            LOG.info("The mark1-faceplate driver is not bound yet, waiting for it")
             for _ in range(int(self.config.get("driver_wait_s", 30))):
                 sleep(1)
                 device_dir = find_driver_dir(driver_dir)

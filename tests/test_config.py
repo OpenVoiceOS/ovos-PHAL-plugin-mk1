@@ -77,3 +77,31 @@ def test_validator_ignores_the_driver_when_serial_is_forced(tmp_path):
 
 def test_validator_declines_without_driver_or_hardware(tmp_path):
     assert _validate({"driver_dir": str(tmp_path)}, {}) is False
+
+
+def _declare(devices, name, compatible):
+    node = devices / name / "of_node"
+    node.mkdir(parents=True)
+    (node / "compatible").write_bytes(compatible.encode() + b"\0")
+
+
+def test_validator_accepts_a_declared_faceplate_before_the_driver_binds(tmp_path):
+    devices = tmp_path / "devices"
+    _declare(devices, "serial0-0", "mycroft,mark1-faceplate")
+    cfg = {"driver_dir": str(tmp_path / "none"), "devices_dir": str(devices)}
+    assert _validate(cfg, {}) is True
+
+
+def test_validator_declines_for_a_bluetooth_serdev_device(tmp_path):
+    devices = tmp_path / "devices"
+    _declare(devices, "serial1-0", "brcm,bcm43438-bt")
+    cfg = {"driver_dir": str(tmp_path / "none"), "devices_dir": str(devices)}
+    assert _validate(cfg, {}) is False
+
+
+def test_validator_declared_faceplate_is_ignored_when_serial_is_forced(tmp_path):
+    devices = tmp_path / "devices"
+    _declare(devices, "serial0-0", "mycroft,mark1-faceplate")
+    cfg = {"driver_dir": str(tmp_path / "none"), "devices_dir": str(devices),
+           "backend": "serial"}
+    assert _validate(cfg, {}) is False

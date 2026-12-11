@@ -21,6 +21,8 @@ from ovos_utils.log import LOG
 from ovos_PHAL_plugin_mk1.arduino import EnclosureReader
 
 DRIVER_DIR = "/sys/bus/serial/drivers/mark1-faceplate"
+DEVICES_DIR = "/sys/bus/serial/devices"
+COMPATIBLE = "mycroft,mark1-faceplate"
 INPUT_NAME = "Mycroft Mark 1 faceplate"
 SYS_INPUT_DIR = "/sys/class/input"
 DEV_INPUT_DIR = "/dev/input"
@@ -45,6 +47,22 @@ def find_driver_dir(driver_dir=DRIVER_DIR):
         if os.path.isdir(path):
             return path
     return None
+
+
+def faceplate_declared(devices_dir=DEVICES_DIR):
+    """True when the device tree declares the faceplate serdev device.
+
+    The device exists before the driver binds. Other serdev devices, such as
+    the Bluetooth chip, have other compatible strings.
+    """
+    for path in glob(os.path.join(devices_dir, "serial*-0")):
+        try:
+            with open(os.path.join(path, "of_node", "compatible"), "rb") as f:
+                if COMPATIBLE.encode() in f.read().split(b"\0"):
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def find_input_device(sys_input_dir=SYS_INPUT_DIR, dev_input_dir=DEV_INPUT_DIR):

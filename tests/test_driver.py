@@ -7,7 +7,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ovos_PHAL_plugin_mk1.driver import (
-    INPUT_EVENT, INPUT_NAME, SysfsReader, SysfsWriter, find_driver_dir,
+    INPUT_EVENT, INPUT_NAME, SysfsReader, SysfsWriter, faceplate_declared,
+    find_driver_dir,
     find_input_device)
 
 ATTRIBUTES = ("pattern", "pattern_color", "pattern_brightness", "pattern_value",
@@ -350,10 +351,26 @@ def test_plugin_sysfs_backend_without_driver_fails(plugin_factory, tmp_path):
                                     "driver_wait_s": 0})
 
 
-def test_plugin_waits_for_the_driver_when_no_port_exists(tmp_path):
+def declare(devices, name, compatible):
+    node = devices / name / "of_node"
+    node.mkdir(parents=True)
+    (node / "compatible").write_bytes(compatible.encode() + b"\0")
+
+
+def test_faceplate_declared_matches_only_the_faceplate(tmp_path):
+    declare(tmp_path, "serial1-0", "brcm,bcm43438-bt")
+    assert faceplate_declared(str(tmp_path)) is False
+    declare(tmp_path, "serial0-0", "mycroft,mark1-faceplate")
+    assert faceplate_declared(str(tmp_path)) is True
+    assert faceplate_declared(str(tmp_path / "missing")) is False
+
+
+def test_plugin_waits_for_a_declared_driver_that_is_not_bound(tmp_path):
     from ovos_PHAL_plugin_mk1 import MycroftMark1
     root = tmp_path / "drivers"
     root.mkdir()
+    devices = tmp_path / "devices"
+    declare(devices, "serial0-0", "mycroft,mark1-faceplate")
 
     def appear(_seconds):
         (root / "serial0-0").mkdir(exist_ok=True)
@@ -365,6 +382,16 @@ def test_plugin_waits_for_the_driver_when_no_port_exists(tmp_path):
         bus = MagicMock()
         bus.wait_for_response.return_value = MagicMock(data={"status": True})
         plugin = MycroftMark1(bus=bus, config={
-            "driver_dir": str(root), "port": str(tmp_path / "no-such-tty")})
+            "driver_dir": str(root), "devices_dir": str(devices)})
     assert slept.call_count == 1
     assert plugin.device_dir == str(root / "serial0-0")
+
+
+def test_plugin_does_not_wait_without_a_declared_faceplate(plugin_factory, tmp_path):
+    devices = tmp_path / "devices"
+    declare(devices, "serial1-0", "brcm,bcm43438-bt")
+    with patch("ovos_PHAL_plugin_mk1.sleep") as slept:
+        plugin = plugin_factory(config={"driver_dir": str(tmp_path / "none"),
+                                        "devices_dir": str(devices)})
+    slept.assert_not_called()
+    assert plugin.device_dir is None
