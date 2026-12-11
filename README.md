@@ -57,12 +57,12 @@ The user that runs OVOS must be in the `gpio` group (the driver's udev rule give
 that group write access to the attributes) and in the `input` group (to read
 `/dev/input/event*`).
 
-The driver has no equivalent for these commands, so the plugin logs them once and
-ignores them: `system.mute`, `system.unmute`, `mouth.viseme`, and the
-temperature of `weather.display` (the icon is shown). `eyes.fill` uses the
-`progress` pattern, `eyes.volume` the `level` pattern, and `eyes.level` scales
-`pattern_brightness`. Text over 48 characters is cut. The firmware update handler
-is not available with the driver.
+Eye fill, volume and spin use the driver's `eyes` attribute (`fill N`, `volume N`,
+`spin MS`), mouth icon strings of any length go to `mouth_icon`, and visemes go to
+`mouth_viseme`. `eyes.level` scales `pattern_brightness`. Text over 52 characters
+is cut. The driver has no equivalent for `system.mute`, `system.unmute` and the
+temperature of `weather.display` (the icon is shown), so the plugin logs them once
+and ignores them. The firmware update handler is not available with the driver.
 
 ### Serial port protocol
 

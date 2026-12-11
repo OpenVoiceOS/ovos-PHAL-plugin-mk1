@@ -9,7 +9,7 @@ from ovos_PHAL_plugin_mk1.driver import (
 
 ATTRIBUTES = ("pattern", "pattern_color", "pattern_brightness", "pattern_value",
               "eyes", "pixel", "mouth", "mouth_text", "mouth_icon", "reset",
-              "event", "firmware")
+              "event", "firmware", "mouth_viseme")
 
 
 @pytest.fixture
@@ -44,13 +44,19 @@ def run(writer, device, command, *names):
     ("eyes.color=16711680", {"pattern_color": "ff0000\n", "pattern": "solid\n"}),
     ("eyes.color=255", {"pattern_color": "0000ff\n", "pattern": "solid\n"}),
     ("eyes.set=5,65280", {"pixel": "5 00ff00\n"}),
-    ("eyes.fill=23", {"pattern": "progress\n", "pattern_value": "100\n"}),
-    ("eyes.fill=0", {"pattern": "progress\n", "pattern_value": "0\n"}),
-    ("eyes.volume=11", {"pattern": "level\n", "pattern_value": "100\n"}),
-    ("eyes.volume=0", {"pattern": "level\n", "pattern_value": "0\n"}),
+    ("eyes.fill=23", {"eyes": "fill 23\n"}),
+    ("eyes.fill=0", {"eyes": "fill 0\n"}),
+    ("eyes.fill=40", {"eyes": "fill 23\n"}),
+    ("eyes.volume=11", {"eyes": "volume 11\n"}),
+    ("eyes.volume=4", {"eyes": "volume 4\n"}),
+    ("eyes.volume=99", {"eyes": "volume 11\n"}),
+    ("eyes.spin=5000", {"eyes": "spin 5000\n"}),
+    ("eyes.spin=9999999", {"eyes": "spin 600000\n"}),
+    ("mouth.viseme=0", {"mouth_viseme": "0\n"}),
+    ("mouth.viseme=6", {"mouth_viseme": "6\n"}),
     ("eyes.level=30", {"pattern_brightness": "255\n"}),
     ("eyes.level=15", {"pattern_brightness": "128\n"}),
-    ("eyes.spin", {"pattern": "spin\n"}),
+    ("eyes.spin", {"eyes": "spin\n"}),
     ("eyes.on", {"pattern": "solid\n"}),
     ("eyes.reset", {"pattern": "solid\n"}),
     ("eyes.off", {"pattern": "off\n"}),
@@ -83,7 +89,13 @@ def test_color_writes_color_before_pattern(writer, device):
 
 def test_long_text_is_cut_to_the_driver_limit(writer, device):
     out = run(writer, device, "mouth.text=" + "a" * 60, "mouth_text")
-    assert out["mouth_text"] == "a" * 48 + "\n"
+    assert out["mouth_text"] == "a" * 52 + "\n"
+
+
+def test_long_icon_string_passes_through_unchanged(writer, device):
+    icon = "x=0,y=0,cP=1,PI" + "A" * 70
+    out = run(writer, device, "mouth.icon=" + icon, "mouth_icon")
+    assert out["mouth_icon"] == icon + "\n"
 
 
 def test_split_icon_lines_are_joined(writer, device):
@@ -107,22 +119,8 @@ def test_system_blink_repeats(writer, device):
     assert calls == [("eyes", "blink b")] * 3
 
 
-def test_spin_with_length_returns_to_solid(writer, device):
-    writer.execute("eyes.spin=50")
-    assert attr(device, "pattern") == "spin\n"
-    writer._spin_timer.join(2)
-    assert attr(device, "pattern") == "solid\n"
-
-
-def test_spin_timer_is_cancelled_by_a_later_pattern(writer, device):
-    writer.execute("eyes.spin=300")
-    writer.execute("eyes.off")
-    assert writer._spin_timer is None
-    assert attr(device, "pattern") == "off\n"
-
-
 @pytest.mark.parametrize("command", ["system.mute", "system.unmute",
-                                     "mouth.viseme=3", "eyes.nothing"])
+                                     "mouth.nothing", "eyes.nothing"])
 def test_unsupported_commands_are_logged_once(writer, device, command):
     with patch("ovos_PHAL_plugin_mk1.driver.LOG") as log:
         writer.execute(command)

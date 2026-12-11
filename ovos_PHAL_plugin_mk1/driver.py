@@ -13,7 +13,7 @@ import struct
 import time
 from glob import glob
 from queue import Queue
-from threading import Thread, Timer
+from threading import Thread
 
 from ovos_bus_client import Message
 from ovos_utils.log import LOG
@@ -32,13 +32,11 @@ INPUT_EVENT = struct.Struct("llHHi")
 
 MOUTH_MODES = ("reset", "talk", "think", "listen", "smile", "faketalk")
 EYE_ANIMATIONS = ("blink", "narrow", "widen", "look", "unlook")
-# weather.display icon code -> driver icon name
-WEATHER_ICONS = ("sunny", "partly_cloudy", "cloudy", "light_rain", "rain",
-                 "storm", "snow", "wind")
-MOUTH_TEXT_MAX = 48
+MOUTH_TEXT_MAX = 52
 FIRMWARE_LEVEL_MAX = 30
 FIRMWARE_VOLUME_MAX = 11
-EYE_PIXELS = 24
+FIRMWARE_FILL_MAX = 23
+SPIN_MAX_MS = 600000
 
 
 def find_driver_dir(driver_dir=DRIVER_DIR):
@@ -70,7 +68,6 @@ class SysfsWriter(Thread):
         self.daemon = True
         self.commands = Queue(size)
         self._unsupported = set()
-        self._spin_timer = None
         self._icon_head = None
         self.start()
 
@@ -97,17 +94,6 @@ class SysfsWriter(Thread):
             self._unsupported.add(what)
             LOG.warning(f"mark1-faceplate driver has no {what}, ignoring it")
 
-    def _cancel_spin_timer(self):
-        if self._spin_timer:
-            self._spin_timer.cancel()
-            self._spin_timer = None
-
-    def _pattern(self, name, value=None):
-        self._cancel_spin_timer()
-        if value is not None:
-            self._set("pattern_value", value)
-        self._set("pattern", name)
-
     def execute(self, command):
         """Run one serial-protocol command through sysfs."""
         name, _, param = command.partition("=")
@@ -119,7 +105,7 @@ class SysfsWriter(Thread):
             self._set("reset", 1)
         elif name == "system.blink":
             for _ in range(int(param or 1)):
-                self._eyes_animation("blink", "b")
+                self._set("eyes", "blink b")
                 time.sleep(0.4)
         elif name in ("system.mute", "system.unmute"):
             self._unsupported_once(name)
@@ -130,38 +116,29 @@ class SysfsWriter(Thread):
         else:
             self._unsupported_once(f"mapping for '{name}'")
 
-    def _eyes_animation(self, name, side):
-        self._cancel_spin_timer()
-        self._set("eyes", f"{name} {side}".strip())
-
     def _eyes(self, name, param):
         if name == "color":
-            self._cancel_spin_timer()
             self._set("pattern_color", f"{int(param) & 0xFFFFFF:06x}")
-            self._pattern("solid")
+            self._set("pattern", "solid")
         elif name == "set":
             idx, color = param.split(",")
-            self._cancel_spin_timer()
             self._set("pixel", f"{int(idx)} {int(color) & 0xFFFFFF:06x}")
         elif name == "fill":
-            self._pattern("progress", round(int(param) * 100 / (EYE_PIXELS - 1)))
+            self._set("eyes", f"fill {min(max(int(param), 0), FIRMWARE_FILL_MAX)}")
         elif name == "volume":
-            self._pattern("level", round(int(param) * 100 / FIRMWARE_VOLUME_MAX))
+            self._set("eyes", f"volume {min(max(int(param), 0), FIRMWARE_VOLUME_MAX)}")
         elif name == "level":
             level = min(max(int(param), 0), FIRMWARE_LEVEL_MAX)
             self._set("pattern_brightness", round(level * 255 / FIRMWARE_LEVEL_MAX))
         elif name == "spin":
-            self._pattern("spin")
-            if param:
-                self._spin_timer = Timer(int(param) / 1000, self._pattern, ("solid",))
-                self._spin_timer.daemon = True
-                self._spin_timer.start()
+            ms = min(int(param or 0), SPIN_MAX_MS)
+            self._set("eyes", f"spin {ms}" if ms > 0 else "spin")
         elif name in ("on", "reset"):
-            self._pattern("solid")
+            self._set("pattern", "solid")
         elif name == "off":
-            self._pattern("off")
+            self._set("pattern", "off")
         elif name in EYE_ANIMATIONS:
-            self._eyes_animation(name, param)
+            self._set("eyes", f"{name} {param}".strip())
         else:
             self._unsupported_once(f"mapping for 'eyes.{name}'")
 
@@ -176,13 +153,14 @@ class SysfsWriter(Thread):
             self._set("mouth_text", param[:MOUTH_TEXT_MAX])
         elif name == "icon":
             self._icon(param)
+        elif name == "viseme":
+            self._icon_head = None
+            self._set("mouth_viseme", int(param))
         else:
-            # viseme: the driver has no per-viseme mouth shape
             self._unsupported_once(f"mouth.{name}")
 
     def _icon(self, param):
-        # the plugin splits a long icon line in two with '$'; the driver
-        # splits it again on its own, so join the parts
+        # a serial-only split of a long icon line: join the parts
         if param.endswith("$"):
             self._icon_head = param[:-1]
             return

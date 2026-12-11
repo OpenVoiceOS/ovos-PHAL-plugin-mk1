@@ -207,9 +207,6 @@ class MycroftMark1(PHALPlugin):
             self.bus.emit(Message("mycroft.mic.listen"))
 
     def on_music(self, message: Optional[Message] = None):
-        if self.device_dir:
-            self.writer.write("mouth.icon=music")
-            return
         MusicIcon(bus=self.bus).display()
 
     def handle_get_color(self, message: Message):
@@ -292,9 +289,6 @@ class MycroftMark1(PHALPlugin):
         """
         triggered by "enclosure.notify.no_internet"
         """
-        if self.device_dir:
-            self.writer.write("mouth.icon=warning")
-            return
         WarningIcon(bus=self.bus).display()
 
     def on_system_reset(self, message: Optional[Message] = None):
@@ -585,8 +579,9 @@ class MycroftMark1(PHALPlugin):
         y_offset = "y=" + str(y_offset) + ","
 
         message = "mouth.icon=" + x_offset + y_offset + clear_previous + img_code
-        # Check if message exceeds Arduino's serial buffer input limit 64 bytes
-        if len(message) > 60:
+        # Check if message exceeds Arduino's serial buffer input limit 64 bytes;
+        # the kernel driver takes a line of any length
+        if len(message) > 60 and not self.device_dir:
             message1 = message[:31] + "$"
             message2 = "mouth.icon=$" + message[31:]
             self.writer.write(message1)
