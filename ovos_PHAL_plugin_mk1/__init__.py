@@ -17,6 +17,8 @@ from ovos_i2c_detection import is_mark_1
 from ovos_config import Configuration
 
 from ovos_PHAL_plugin_mk1.arduino import EnclosureReader, EnclosureWriter
+from ovos_PHAL_plugin_mk1.driver import DEVICES_DIR, DRIVER_DIR, SysfsReader, \
+    SysfsWriter, faceplate_declared, find_driver_dir
 from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
     FirmwareUpdateError, build_and_flash
 
@@ -33,7 +35,14 @@ from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
 # PHAL hands a plugin the block stored under its entry-point name; older
 # configs used the package name, so both are honoured
 PLUGIN_CONFIG_KEYS = ("ovos-phal-mk1", "ovos-PHAL-plugin-mk1")
-SERIAL_DEFAULTS = {"port": "/dev/ttyAMA0", "rate": 9600, "timeout": 5.0}
+# "backend": "auto" uses the kernel driver when its sysfs directory exists,
+# "serial" and "sysfs" force one of the two
+# "driver_wait_s": how long to wait at start for the driver to bind when the
+# device tree declares the faceplate (boot order); "devices_dir" is where the
+# serdev devices are listed
+SERIAL_DEFAULTS = {"port": "/dev/ttyAMA0", "rate": 9600, "timeout": 5.0,
+                   "backend": "auto", "driver_dir": DRIVER_DIR,
+                   "driver_wait_s": 30, "devices_dir": DEVICES_DIR}
 
 
 def configured_plugin_settings() -> dict:
@@ -53,6 +62,12 @@ class MycroftMark1Validator:
         This allows a plugin to run platform checks"""
         cfg = config or configured_plugin_settings()
         if cfg.get("enabled") is True:
+            return True
+        # the driver owns the serial port, so is_mark_1() cannot open it; the
+        # faceplate device exists in the device tree before the driver binds
+        if cfg.get("backend", "auto") != "serial" and (
+                find_driver_dir(cfg.get("driver_dir", DRIVER_DIR)) or
+                faceplate_declared(cfg.get("devices_dir", DEVICES_DIR))):
             return True
         return is_mark_1()
 
@@ -76,9 +91,19 @@ class MycroftMark1(PHALPlugin):
         super().__init__(bus=bus, name="ovos-PHAL-plugin-mk1", config=config)
         self.stopped = Event()
         self.config = {**SERIAL_DEFAULTS, **(config or configured_plugin_settings())}
-        self._init_serial()
-        self.reader = EnclosureReader(self.serial, self.bus, self.handle_button_press)
-        self.writer = EnclosureWriter(self.serial, self.bus)
+        self.device_dir = self._find_device_dir()
+        if self.device_dir:
+            LOG.info(f"Using the mark1-faceplate kernel driver at {self.device_dir}")
+            self.serial = None
+            driver_dir = self.config["driver_dir"]
+            self.reader = SysfsReader(self.device_dir, self.bus, self.handle_button_press,
+                                      driver_dir=driver_dir)
+            self.writer = SysfsWriter(self.device_dir, self.bus, driver_dir=driver_dir)
+        else:
+            LOG.info("Using the serial port backend")
+            self._init_serial()
+            self.reader = EnclosureReader(self.serial, self.bus, self.handle_button_press)
+            self.writer = EnclosureWriter(self.serial, self.bus)
 
         self._num_pixels = 12 * 2
         self._current_rgb = [(255, 255, 255) for i in range(self._num_pixels)]
@@ -159,6 +184,29 @@ class MycroftMark1(PHALPlugin):
             if response and response.data['status']:
                 services[ser] = True
         return all([services[ser] for ser in services])
+
+    def _find_device_dir(self):
+        backend = self.config.get("backend", "auto")
+        if backend == "serial":
+            return None
+        driver_dir = self.config.get("driver_dir", DRIVER_DIR)
+        device_dir = find_driver_dir(driver_dir)
+        declared = faceplate_declared(self.config.get("devices_dir", DEVICES_DIR))
+        if not device_dir and (backend == "sysfs" or declared):
+            LOG.info("The mark1-faceplate driver is not bound yet, waiting for it")
+            for _ in range(int(self.config.get("driver_wait_s", 30))):
+                sleep(1)
+                device_dir = find_driver_dir(driver_dir)
+                if device_dir:
+                    break
+        if backend == "sysfs" and not device_dir:
+            raise RuntimeError("backend is sysfs but the mark1-faceplate driver is not bound")
+        return device_dir
+
+    def shutdown(self):
+        self.reader.stop()
+        self.writer.stop()
+        super().shutdown()
 
     def _init_serial(self):
         LOG.info("Connecting to mark1 faceplate")
@@ -557,8 +605,9 @@ class MycroftMark1(PHALPlugin):
         y_offset = "y=" + str(y_offset) + ","
 
         message = "mouth.icon=" + x_offset + y_offset + clear_previous + img_code
-        # Check if message exceeds Arduino's serial buffer input limit 64 bytes
-        if len(message) > 60:
+        # Check if message exceeds Arduino's serial buffer input limit 64 bytes;
+        # the kernel driver takes a line of any length
+        if len(message) > 60 and not self.device_dir:
             message1 = message[:31] + "$"
             message2 = "mouth.icon=$" + message[31:]
             self.writer.write(message1)
@@ -702,6 +751,10 @@ class MycroftMark1AdminPlugin(AdminPlugin, MycroftMark1):
 
     def handle_firmware_update(self, message: Optional[Message] = None):
         message = message or Message("enclosure.firmware.update")
+        if self.device_dir:
+            self.bus.emit(message.reply("enclosure.firmware.update.failed",
+                                        {"error": "the kernel driver owns the serial port"}))
+            return
         if os.geteuid() != 0:
             self.bus.emit(message.reply("enclosure.firmware.update.failed",
                                         {"error": "firmware update requires root"}))

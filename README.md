@@ -38,6 +38,39 @@ plugin at a virtual faceplate such as
 [ovos-virtual-mark1](https://github.com/OscillateLabsLLC/ovos-virtual-mark1).
 The older `ovos-PHAL-plugin-mk1` key is still read as a fallback.
 
+### Kernel driver backend
+
+When the `mark1-faceplate` kernel driver is bound to the faceplate, it owns the
+serial port and `/dev/ttyAMA0` does not exist. The plugin detects the driver
+directory `/sys/bus/serial/drivers/mark1-faceplate/serial*-0` at start, logs the
+backend it uses, and controls the faceplate through the sysfs attributes. The
+button, the knob and the mic mute key come from the input device
+"Mycroft Mark 1 faceplate" (`BTN_0`, `REL_DIAL`, `KEY_MICMUTE`), and the plugin
+sends the same bus messages as for the serial lines. Menu lines such as
+`unit.reboot` come from the pollable `event` attribute.
+
+Set `"backend": "serial"` to force the serial port, or `"backend": "sysfs"` to
+fail at start when the driver is missing. `driver_dir` changes the driver
+directory. The default `"backend": "auto"` uses the driver when it exists.
+
+When the device tree declares the faceplate (a serdev device with the compatible
+string `mycroft,mark1-faceplate`) but the driver is not bound yet, the validator
+accepts the plugin and the plugin waits up to `driver_wait_s` seconds (default 30)
+for the driver. Other serdev devices, such as Bluetooth, do not count. If the driver
+is unbound while the plugin runs, the plugin logs once, drops commands, and resumes
+after the driver binds again.
+
+The user that runs OVOS must be in the `gpio` group (the driver's udev rule gives
+that group write access to the attributes) and in the `input` group (to read
+`/dev/input/event*`).
+
+Eye fill, volume and spin use the driver's `eyes` attribute (`fill N`, `volume N`,
+`spin MS`), mouth icon strings of any length go to `mouth_icon`, and visemes go to
+`mouth_viseme`. `eyes.level` scales `pattern_brightness`. Text over 52 characters
+is cut. The driver has no equivalent for `system.mute`, `system.unmute` and the
+temperature of `weather.display` (the icon is shown), so the plugin logs them once
+and ignores them. The firmware update handler is not available with the driver.
+
 ### Serial port protocol
 
 See [protocols.txt](./protocols.txt) for the full list of commands you can send to the faceplate.
