@@ -1,4 +1,7 @@
+import ctypes
 import struct
+import threading
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -230,7 +233,84 @@ def test_find_input_device(tmp_path):
 
 
 def test_input_event_layout():
-    assert INPUT_EVENT.size == struct.calcsize("llHHi")
+    # struct input_event: struct timeval (two longs) + u16 + u16 + s32
+    assert INPUT_EVENT.size == ctypes.sizeof(ctypes.c_long) * 2 + 8
+    assert INPUT_EVENT.size in (16, 24)
+
+
+def wait_for(condition, seconds=3):
+    end = time.time() + seconds
+    while time.time() < end and not condition():
+        time.sleep(0.02)
+    return condition()
+
+
+def test_writer_survives_unbind_and_logs_once(device):
+    w = SysfsWriter(str(device))
+    w.stop()
+    gone = device.parent / "gone"
+    device.rename(gone)
+    with patch("ovos_PHAL_plugin_mk1.driver.LOG") as log:
+        w.execute("mouth.talk")
+        w.execute("mouth.think")
+    assert log.error.call_count == 1
+    gone.rename(device)
+    w.execute("mouth.listen")
+    assert attr(device, "mouth") == "listen\n"
+
+
+def test_writer_refinds_a_renamed_directory(tmp_path, device):
+    w = SysfsWriter(str(device), driver_dir=str(device.parent))
+    w.stop()
+    device.rename(device.parent / "serial2-0")
+    w.execute("mouth.talk")  # dropped, the old path is gone
+    w.execute("mouth.think")
+    assert (device.parent / "serial2-0" / "mouth").read_text() == "think\n"
+
+
+def test_writer_stop_ends_the_thread(device):
+    w = SysfsWriter(str(device))
+    w.stop()
+    assert not w.is_alive()
+
+
+def test_reader_stop_ends_both_threads(device, tmp_path):
+    ev = tmp_path / "event9"
+    ev.write_bytes(b"")
+    r = SysfsReader(str(device), MagicMock(), input_path=str(ev))
+    start = time.time()
+    r.stop()
+    assert not r.is_alive() and not r.event_thread.is_alive()
+    assert time.time() - start < 2
+
+
+def test_reader_recovers_after_input_device_loss(device, tmp_path):
+    ev = tmp_path / "event9"
+    bus = MagicMock()
+    r = SysfsReader(str(device), bus, input_path=str(ev), watch_event=False)
+    time.sleep(0.2)  # the device file does not exist: ENOENT, thread must live
+    assert r.is_alive()
+    ev.write_bytes(event(1, 0x100, 1))
+    assert wait_for(lambda: "mycroft.stop" in [
+        c.args[0].msg_type for c in bus.emit.call_args_list])
+    r.stop()
+
+
+def test_event_watcher_recovers_after_attribute_loss(device):
+    bus = MagicMock()
+    event_file = device / "event"
+    event_file.unlink()
+    r = SysfsReader(str(device), bus, input_path="/nonexistent-input", watch_event=False)
+    r.stop()
+    r.alive = True
+    t = threading.Thread(target=r.poll_event, daemon=True)
+    t.start()
+    time.sleep(0.2)
+    assert t.is_alive()
+    event_file.write_text("")
+    r.alive = False
+    t.join(3)
+    assert not t.is_alive()
 
 
 @pytest.fixture
@@ -254,7 +334,7 @@ def test_plugin_uses_sysfs_when_driver_is_bound(device):
 
 
 def test_plugin_falls_back_to_serial_without_driver(plugin_factory, tmp_path):
-    plugin = plugin_factory(config={"driver_dir": str(tmp_path)})
+    plugin = plugin_factory(config={"driver_dir": str(tmp_path), "driver_wait_s": 0})
     assert plugin.device_dir is None
     plugin.serial_opener.assert_called_once()
 
@@ -266,4 +346,25 @@ def test_plugin_serial_backend_can_be_forced(plugin_factory, device):
 
 def test_plugin_sysfs_backend_without_driver_fails(plugin_factory, tmp_path):
     with pytest.raises(RuntimeError):
-        plugin_factory(config={"driver_dir": str(tmp_path), "backend": "sysfs"})
+        plugin_factory(config={"driver_dir": str(tmp_path), "backend": "sysfs",
+                                    "driver_wait_s": 0})
+
+
+def test_plugin_waits_for_the_driver_when_no_port_exists(tmp_path):
+    from ovos_PHAL_plugin_mk1 import MycroftMark1
+    root = tmp_path / "drivers"
+    root.mkdir()
+
+    def appear(_seconds):
+        (root / "serial0-0").mkdir(exist_ok=True)
+
+    with patch("ovos_PHAL_plugin_mk1.sleep", side_effect=appear) as slept, \
+         patch("ovos_PHAL_plugin_mk1.Configuration", return_value={"PHAL": {}}), \
+         patch("ovos_PHAL_plugin_mk1.is_connected", return_value=True), \
+         patch("ovos_PHAL_plugin_mk1.SysfsReader"), patch("ovos_PHAL_plugin_mk1.SysfsWriter"):
+        bus = MagicMock()
+        bus.wait_for_response.return_value = MagicMock(data={"status": True})
+        plugin = MycroftMark1(bus=bus, config={
+            "driver_dir": str(root), "port": str(tmp_path / "no-such-tty")})
+    assert slept.call_count == 1
+    assert plugin.device_dir == str(root / "serial0-0")

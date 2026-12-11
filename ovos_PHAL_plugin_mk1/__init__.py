@@ -37,8 +37,11 @@ from ovos_PHAL_plugin_mk1.firmware import SUPPORTED_FIRMWARE_VERSION, \
 PLUGIN_CONFIG_KEYS = ("ovos-phal-mk1", "ovos-PHAL-plugin-mk1")
 # "backend": "auto" uses the kernel driver when its sysfs directory exists,
 # "serial" and "sysfs" force one of the two
+# "driver_wait_s": in auto mode, how long to wait at start for the driver when
+# neither it nor the serial port exists yet (boot order)
 SERIAL_DEFAULTS = {"port": "/dev/ttyAMA0", "rate": 9600, "timeout": 5.0,
-                   "backend": "auto", "driver_dir": DRIVER_DIR}
+                   "backend": "auto", "driver_dir": DRIVER_DIR,
+                   "driver_wait_s": 30}
 
 
 def configured_plugin_settings() -> dict:
@@ -58,6 +61,10 @@ class MycroftMark1Validator:
         This allows a plugin to run platform checks"""
         cfg = config or configured_plugin_settings()
         if cfg.get("enabled") is True:
+            return True
+        # the driver owns the serial port, so is_mark_1() cannot open it
+        if cfg.get("backend", "auto") != "serial" and \
+                find_driver_dir(cfg.get("driver_dir", DRIVER_DIR)):
             return True
         return is_mark_1()
 
@@ -85,8 +92,10 @@ class MycroftMark1(PHALPlugin):
         if self.device_dir:
             LOG.info(f"Using the mark1-faceplate kernel driver at {self.device_dir}")
             self.serial = None
-            self.reader = SysfsReader(self.device_dir, self.bus, self.handle_button_press)
-            self.writer = SysfsWriter(self.device_dir, self.bus)
+            driver_dir = self.config["driver_dir"]
+            self.reader = SysfsReader(self.device_dir, self.bus, self.handle_button_press,
+                                      driver_dir=driver_dir)
+            self.writer = SysfsWriter(self.device_dir, self.bus, driver_dir=driver_dir)
         else:
             LOG.info("Using the serial port backend")
             self._init_serial()
@@ -177,10 +186,26 @@ class MycroftMark1(PHALPlugin):
         backend = self.config.get("backend", "auto")
         if backend == "serial":
             return None
-        device_dir = find_driver_dir(self.config.get("driver_dir", DRIVER_DIR))
+        driver_dir = self.config.get("driver_dir", DRIVER_DIR)
+        device_dir = find_driver_dir(driver_dir)
+        port = self.config.get("port", "/dev/ttyAMA0")
+        serial_missing = "://" not in port and not os.path.exists(port)
+        if not device_dir and (backend == "sysfs" or (backend == "auto" and serial_missing)):
+            LOG.info(f"The mark1-faceplate driver is not bound and {port} is "
+                     f"{'missing' if serial_missing else 'present'}, waiting for the driver")
+            for _ in range(int(self.config.get("driver_wait_s", 30))):
+                sleep(1)
+                device_dir = find_driver_dir(driver_dir)
+                if device_dir:
+                    break
         if backend == "sysfs" and not device_dir:
             raise RuntimeError("backend is sysfs but the mark1-faceplate driver is not bound")
         return device_dir
+
+    def shutdown(self):
+        self.reader.stop()
+        self.writer.stop()
+        super().shutdown()
 
     def _init_serial(self):
         LOG.info("Connecting to mark1 faceplate")

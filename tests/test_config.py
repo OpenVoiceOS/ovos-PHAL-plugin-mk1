@@ -61,3 +61,19 @@ def test_defaults_fill_in_missing_serial_settings(plugin_factory):
     plugin = plugin_factory(config={"enabled": True})
 
     assert (plugin.port, plugin.rate, plugin.timeout) == ("/dev/ttyAMA0", 9600, 5.0)
+
+
+def test_validator_accepts_a_bound_kernel_driver(tmp_path):
+    (tmp_path / "serial0-0").mkdir()
+    cfg = {"driver_dir": str(tmp_path)}
+    assert _validate(cfg, {}) is True
+
+
+def test_validator_ignores_the_driver_when_serial_is_forced(tmp_path):
+    (tmp_path / "serial0-0").mkdir()
+    cfg = {"driver_dir": str(tmp_path), "backend": "serial"}
+    assert _validate(cfg, {}) is False
+
+
+def test_validator_declines_without_driver_or_hardware(tmp_path):
+    assert _validate({"driver_dir": str(tmp_path)}, {}) is False

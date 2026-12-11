@@ -53,6 +53,11 @@ Set `"backend": "serial"` to force the serial port, or `"backend": "sysfs"` to
 fail at start when the driver is missing. `driver_dir` changes the driver
 directory. The default `"backend": "auto"` uses the driver when it exists.
 
+At start in `auto` mode, when neither the driver nor the serial port exists yet,
+the plugin waits up to `driver_wait_s` seconds (default 30) for the driver. If the
+driver is unbound while the plugin runs, the plugin logs once, drops commands, and
+resumes after the driver binds again.
+
 The user that runs OVOS must be in the `gpio` group (the driver's udev rule gives
 that group write access to the attributes) and in the `input` group (to read
 `/dev/input/event*`).

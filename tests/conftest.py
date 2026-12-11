@@ -23,6 +23,7 @@ def plugin_factory():
              patch("ovos_PHAL_plugin_mk1.Configuration",
                    return_value={"PHAL": phal_config or {}}), \
              patch("ovos_PHAL_plugin_mk1.is_connected", return_value=True), \
+             patch("ovos_PHAL_plugin_mk1.sleep"), \
              patch("ovos_PHAL_plugin_mk1.EnclosureReader"), \
              patch("ovos_PHAL_plugin_mk1.EnclosureWriter"):
             plugin = MycroftMark1(bus=bus, config=config)

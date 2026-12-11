@@ -12,8 +12,8 @@ import select
 import struct
 import time
 from glob import glob
-from queue import Queue
-from threading import Thread
+from queue import Empty, Full, Queue
+from threading import Thread, current_thread
 
 from ovos_bus_client import Message
 from ovos_utils.log import LOG
@@ -60,9 +60,11 @@ def find_input_device(sys_input_dir=SYS_INPUT_DIR, dev_input_dir=DEV_INPUT_DIR):
 class SysfsWriter(Thread):
     """Same ``write(command)`` interface as ``EnclosureWriter``, for the driver."""
 
-    def __init__(self, device_dir, bus=None, size=16):
+    def __init__(self, device_dir, bus=None, size=16, driver_dir=DRIVER_DIR):
         super().__init__(target=self.flush)
         self.device_dir = device_dir
+        self.driver_dir = driver_dir
+        self._outage = False
         self.bus = bus
         self.alive = True
         self.daemon = True
@@ -74,7 +76,13 @@ class SysfsWriter(Thread):
     def flush(self):
         while self.alive:
             try:
-                self.execute(self.commands.get())
+                command = self.commands.get(timeout=0.5)
+            except Empty:
+                continue
+            if command is None:  # wake-up from stop()
+                continue
+            try:
+                self.execute(command)
                 self.commands.task_done()
             except Exception as e:
                 LOG.error(f"Writing error: {e}")
@@ -84,10 +92,27 @@ class SysfsWriter(Thread):
 
     def stop(self):
         self.alive = False
+        if current_thread() is not self and self.is_alive():
+            try:
+                self.commands.put_nowait(None)
+            except Full:
+                pass
+            self.join(2)
 
     def _set(self, attribute, value):
-        with open(os.path.join(self.device_dir, attribute), "w") as f:
-            f.write(f"{value}\n")
+        """Write one attribute. While the driver is unbound the write is dropped."""
+        try:
+            with open(os.path.join(self.device_dir, attribute), "w") as f:
+                f.write(f"{value}\n")
+        except OSError as e:
+            if not self._outage:
+                LOG.error(f"mark1-faceplate driver not writable ({e}); dropping commands until it returns")
+                self._outage = True
+            self.device_dir = find_driver_dir(self.driver_dir) or self.device_dir
+        else:
+            if self._outage:
+                LOG.info("mark1-faceplate driver is back")
+                self._outage = False
 
     def _unsupported_once(self, what):
         if what not in self._unsupported:
@@ -177,24 +202,45 @@ class SysfsWriter(Thread):
 
 
 class SysfsReader(EnclosureReader):
-    """Same interface as ``EnclosureReader``; reads input events and ``event``."""
+    """Same interface as ``EnclosureReader``; reads input events and ``event``.
+
+    Both loops survive an unbind of the driver: they log once and wait for
+    the driver to come back.
+    """
 
     def __init__(self, device_dir, bus, button_callback=None,
                  input_path=None, sys_input_dir=SYS_INPUT_DIR,
-                 dev_input_dir=DEV_INPUT_DIR, watch_event=True):
+                 dev_input_dir=DEV_INPUT_DIR, watch_event=True,
+                 driver_dir=DRIVER_DIR):
         self.device_dir = device_dir
+        self.driver_dir = driver_dir
         self.input_path = input_path
+        self._fixed_input_path = input_path is not None
         self.sys_input_dir = sys_input_dir
         self.dev_input_dir = dev_input_dir
+        self.event_thread = None
         super().__init__(None, bus, button_callback)
         if watch_event:
-            Thread(target=self.poll_event, daemon=True).start()
+            self.event_thread = Thread(target=self.poll_event, daemon=True)
+            self.event_thread.start()
+
+    def stop(self):
+        self.alive = False
+        for thread in (self, self.event_thread):
+            if thread and thread is not current_thread() and thread.is_alive():
+                thread.join(2)
 
     def _read_attribute(self, name):
         with open(os.path.join(self.device_dir, name)) as f:
             return f.read().strip()
 
-    def read(self):
+    def _wait(self, seconds):
+        """Sleep in short steps so that stop() ends the wait."""
+        end = time.time() + seconds
+        while self.alive and time.time() < end:
+            time.sleep(0.05)
+
+    def _announce_firmware(self):
         # "mycroft 1.4.2" or "thalovant 1.6.0"
         try:
             family_version = self._read_attribute("firmware")
@@ -202,18 +248,36 @@ class SysfsReader(EnclosureReader):
         except (OSError, IndexError) as e:
             LOG.warning(f"could not read the faceplate firmware: {e}")
 
-        while self.alive and not self.input_path:
-            self.input_path = find_input_device(self.sys_input_dir, self.dev_input_dir)
-            if not self.input_path:
-                time.sleep(1)
-        if not self.alive:
-            return
-        LOG.info(f"reading faceplate input events from {self.input_path}")
-        with open(self.input_path, "rb", buffering=0) as f:
+    def read(self):
+        outage = False
+        while self.alive:
+            try:
+                if not self._fixed_input_path:
+                    self.input_path = find_input_device(self.sys_input_dir, self.dev_input_dir)
+                if not self.input_path:
+                    raise FileNotFoundError("no faceplate input device")
+                self._announce_firmware()
+                self._read_events(self.input_path)
+            except OSError as e:
+                if not outage:
+                    LOG.error(f"faceplate input lost ({e}); waiting for the driver")
+                    outage = True
+                self.device_dir = find_driver_dir(self.driver_dir) or self.device_dir
+                self._wait(1)
+            else:
+                outage = False
+
+    def _read_events(self, path):
+        LOG.info(f"reading faceplate input events from {path}")
+        with open(path, "rb", buffering=0) as f:
+            poller = select.poll()
+            poller.register(f, select.POLLIN)
             while self.alive:
+                if not poller.poll(500):
+                    continue
                 data = f.read(INPUT_EVENT.size)
                 if len(data) < INPUT_EVENT.size:
-                    time.sleep(0.05)
+                    time.sleep(0.05)  # end of a regular file
                     continue
                 try:
                     self.process_input(*INPUT_EVENT.unpack(data)[2:])
@@ -236,11 +300,24 @@ class SysfsReader(EnclosureReader):
 
     def poll_event(self):
         """Pass firmware lines that are not input events (menu items)."""
+        outage = False
+        while self.alive:
+            try:
+                self._watch_event()
+            except OSError as e:
+                if not outage:
+                    LOG.error(f"faceplate event attribute lost ({e}); waiting for the driver")
+                    outage = True
+                self._wait(1)
+            else:
+                outage = False
+
+    def _watch_event(self):
         with open(os.path.join(self.device_dir, "event")) as f:
             poller = select.poll()
             poller.register(f, select.POLLPRI | select.POLLERR)
             f.read()
             while self.alive:
-                if poller.poll(1000):
+                if poller.poll(500):
                     f.seek(0)
                     self.handle_event_line(f.read().strip())
