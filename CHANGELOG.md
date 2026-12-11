@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0a1](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.3.0a1) (2026-12-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.2.0a2...0.3.0a1)
+
+**Merged pull requests:**
+
+- feat: control the faceplate through the mark1-faceplate kernel driver [\#60](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/pull/60) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: honour the config block PHAL passes under the entry-point key [\#56](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/pull/56) ([mikejgray](https://github.com/mikejgray))
+
 ## [0.2.0a2](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.2.0a2) (2026-09-26)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.2.0a1...0.2.0a2)
@@ -50,19 +59,19 @@
 
 ## [0.1.4a5](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.1.4a5) (2026-06-16)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/V...0.1.4a5)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.1.4a4...0.1.4a5)
 
 **Merged pull requests:**
 
 - chore: add missing shared CI workflows [\#35](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/pull/35) ([JarbasAl](https://github.com/JarbasAl))
 
-## [V](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/V) (2025-12-19)
-
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.1.4a4...V)
-
 ## [0.1.4a4](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.1.4a4) (2025-12-19)
 
-[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.1.4a3...0.1.4a4)
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/V...0.1.4a4)
+
+## [V](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/V) (2025-12-19)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.1.4a3...V)
 
 **Merged pull requests:**
 
