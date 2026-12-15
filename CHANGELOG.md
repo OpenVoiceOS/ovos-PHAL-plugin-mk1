@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0a1](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.4.0a1) (2026-12-15)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.3.0a1...0.4.0a1)
+
+**Merged pull requests:**
+
+- feat: read the standard key codes of the Mark 1 driver [\#62](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/pull/62) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.3.0a1](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.3.0a1) (2026-12-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.2.0a2...0.3.0a1)
