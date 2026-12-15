@@ -29,6 +29,10 @@ DEV_INPUT_DIR = "/dev/input"
 
 EV_KEY, EV_REL = 0x01, 0x02
 BTN_0, KEY_MICMUTE, REL_DIAL = 0x100, 248, 0x07
+KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_VOICECOMMAND = 114, 115, 582
+# driver key -> firmware line; drivers before the standard codes send BTN_0 and REL_DIAL
+INPUT_KEYS = {BTN_0: "mycroft.stop", KEY_VOICECOMMAND: "mycroft.stop",
+              KEY_VOLUMEUP: "volume.up", KEY_VOLUMEDOWN: "volume.down"}
 # struct input_event: struct timeval (two longs), u16 type, u16 code, s32 value
 INPUT_EVENT = struct.Struct("llHHi")
 
@@ -303,8 +307,8 @@ class SysfsReader(EnclosureReader):
                     LOG.error(f"Reading error: {e}")
 
     def process_input(self, ev_type, code, value):
-        if ev_type == EV_KEY and code == BTN_0 and value == 1:
-            self.process("mycroft.stop")
+        if ev_type == EV_KEY and code in INPUT_KEYS and value == 1:
+            self.process(INPUT_KEYS[code])
         elif ev_type == EV_REL and code == REL_DIAL:
             self.process("volume.up" if value > 0 else "volume.down")
         elif ev_type == EV_KEY and code == KEY_MICMUTE and value == 1:
