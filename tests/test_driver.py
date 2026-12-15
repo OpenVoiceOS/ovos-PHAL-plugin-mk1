@@ -183,6 +183,15 @@ def test_knob_steps(reader):
         ("mycroft.volume.decrease", {"play_sound": True})]
 
 
+def test_standard_key_codes(reader):
+    # mycroft-mark1-dkms with standard codes: KEY_VOICECOMMAND, KEY_VOLUMEUP, KEY_VOLUMEDOWN
+    for code in (582, 115, 114):
+        reader.process_input(0x01, code, 1)
+        reader.process_input(0x01, code, 0)
+    assert [m for m, _ in emitted(reader)] == [
+        "mycroft.stop", "mycroft.volume.increase", "mycroft.volume.decrease"]
+
+
 def test_mic_mute_key(reader):
     reader.process_input(0x01, 248, 1)
     reader.process_input(0x01, 248, 0)

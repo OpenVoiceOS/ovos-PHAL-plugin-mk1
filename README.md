@@ -45,7 +45,8 @@ serial port and `/dev/ttyAMA0` does not exist. The plugin detects the driver
 directory `/sys/bus/serial/drivers/mark1-faceplate/serial*-0` at start, logs the
 backend it uses, and controls the faceplate through the sysfs attributes. The
 button, the knob and the mic mute key come from the input device
-"Mycroft Mark 1 faceplate" (`BTN_0`, `REL_DIAL`, `KEY_MICMUTE`), and the plugin
+"Mycroft Mark 1 faceplate" (`KEY_VOICECOMMAND`, `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`,
+`KEY_MICMUTE`; older drivers send `BTN_0` and `REL_DIAL`), and the plugin
 sends the same bus messages as for the serial lines. Menu lines such as
 `unit.reboot` come from the pollable `event` attribute.
 
