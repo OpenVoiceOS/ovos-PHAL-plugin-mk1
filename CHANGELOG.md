@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1a1](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.4.1a1) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.4.0a1...0.4.1a1)
+
+**Merged pull requests:**
+
+- fix: accept ovos-plugin-manager 3 [\#65](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/pull/65) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- ci: publish the alpha when a fork pull request is merged [\#64](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/pull/64) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.4.0a1](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/tree/0.4.0a1) (2026-12-15)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/compare/0.3.0a1...0.4.0a1)
