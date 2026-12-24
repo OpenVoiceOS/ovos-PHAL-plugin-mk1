@@ -131,6 +131,8 @@ documented = {code(r[0])[0]: r[1] for r in table("README.md", "Key", "Default")}
 check("config keys", sorted(documented), sorted([*env["SERIAL_DEFAULTS"], "enabled"]))
 for key, default in env["SERIAL_DEFAULTS"].items():
     check(f"default of {key}", documented.get(key), f"`{json.dumps(default)}`")
+example = json.loads(re.search(r"```json\n(.*?)```", (ROOT / "README.md").read_text(), re.S).group(1))["PHAL"]["ovos-phal-mk1"]
+check("README configuration example", example, {k: {**env["SERIAL_DEFAULTS"], "enabled": True}[k] for k in example})
 keys = re.findall(r"`PHAL\.(ovos-[A-Za-z0-9-]+)`", (ROOT / "docs/loading.md").read_text())
 check("config block names", sorted(set(keys)), sorted(env["PLUGIN_CONFIG_KEYS"]))
 

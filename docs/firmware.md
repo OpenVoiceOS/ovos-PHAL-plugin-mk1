@@ -30,7 +30,7 @@ The update needs the [admin plugin](loading.md#admin-plugin) and the serial back
 - PlatformIO, with the `pio` command on the `PATH`.
 - An internet connection to get the source.
 
-Send `enclosure.firmware.update` with `{"tag": "origin/master"}`. The key `tag` names a git ref of the firmware repository. Its default is `v1.4.2`, but the firmware repository has no such tag. Thus an update without `tag` fails at the `checkout` step. The branch `master` of the firmware repository holds firmware 1.4.2. Do not send `master` alone. It selects the local branch of the clone, and a fetch does not move that branch.
+Send `enclosure.firmware.update` with `{"tag": "origin/master"}`. The key `tag` names a git ref of the firmware repository. Its default is `v1.4.2`, but the firmware repository has no such tag. Thus an update without `tag` fails at the `checkout` step: [issue #67](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/67). The branch `master` of the firmware repository holds firmware 1.4.2. Do not send `master` alone. It selects the local branch of the clone, and a fetch does not move that branch: [issue #68](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/68).
 
 The plugin does these steps:
 
@@ -48,7 +48,7 @@ The plugin does these steps:
 | `enclosure.firmware.update.complete` | `version` | After a successful flash |
 | `enclosure.firmware.update.failed` | `error` | The update was refused, or a step failed |
 
-If `git` or `sudo` is not installed, the plugin sends neither `failed` nor `complete`.
+If `git` or `sudo` is not installed, the plugin sends neither `failed` nor `complete`: [issue #69](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/69).
 
 With the kernel driver, the plugin replies with `failed`, because the driver owns the serial port.
 

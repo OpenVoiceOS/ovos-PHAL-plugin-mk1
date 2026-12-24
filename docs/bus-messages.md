@@ -60,7 +60,7 @@ The base class `PHALPlugin` of `ovos-plugin-manager` binds these topics to the h
 
 Notes on the data:
 
-- `percentage` 100 fills 23 pixels.
+- `percentage` sets the last pixel that lights, from pixel 0 to pixel 23. A value of 100 lights all 24 pixels, and a value of 0 lights one pixel.
 - `idx` is a pixel from 0 to 23.
 - `code` is a string from `"0"` to `"6"`. An integer raises `TypeError`.
 - `visemes` is a list of pairs: the code and the end time in seconds after `start`.
@@ -129,20 +129,20 @@ With the kernel driver, the mic mute key sends `mycroft.mic.mute.toggle`.
 
 ## Known limits
 
-- **Images.** The plugin reads `clearPrev` as a string. A boolean raises `AttributeError` in `on_display`, and nothing shows. `EnclosureAPI.mouth_display()` and the icon classes of `ovos-mark1-utils` send a boolean. Thus the music icon and the warning icon of this plugin do not show. Send the message with a string:
+- **Images.** The plugin reads `clearPrev` as a string. A boolean raises `AttributeError` in `on_display`, and nothing shows. `EnclosureAPI.mouth_display()` and the icon classes of `ovos-mark1-utils` send a boolean. Thus the music icon and the warning icon of this plugin do not show: [issue #70](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/70). Send the message with a string:
 
   ```python
   Message("enclosure.mouth.display",
           {"img_code": "QIAAABACAGIEMEOEPHAEAGACABABAAAAAA", "clearPrev": "True"})
   ```
 
-- **PNG images.** The plugin does not handle `enclosure.mouth.display_image`, the message of `EnclosureAPI.mouth_display_png()`.
+- **PNG images.** The plugin does not handle `enclosure.mouth.display_image`, the message of `EnclosureAPI.mouth_display_png()`: [issue #71](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/71).
 - **Weather icon.** The icon string is 32 columns wide. With the serial backend, the icon does not show: [issue #55](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/55).
 - **Smile.** With the serial backend, `enclosure.mouth.smile` does not change the mouth, because the stock firmware does not implement `mouth.smile`: [protocol page of the kernel driver](https://github.com/OpenVoiceOS/mycroft-mark1-dkms/blob/dev/docs/protocol.md). The [kernel driver](kernel-driver.md) draws a smile icon.
 - **Long images.** The serial backend splits a long command at a fixed position, and the second part can be too long: [issue #47](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/47).
 - **Version request.** The serial backend writes `version`, which the stock firmware does not answer. `enclosure.started` does not follow from it: [issue #54](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/54).
 - **Serial read errors.** The reader retries with no delay and does not open the port again: [issue #52](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/52).
-- **Factory reset.** The plugin registers for the reset but does not send `system.factory.reset.phal.complete`. `ovos-PHAL-plugin-system` thus waits up to 60 seconds during a hardware reset.
+- **Factory reset.** The plugin registers for the reset but does not send `system.factory.reset.phal.complete`. `ovos-PHAL-plugin-system` thus waits up to 60 seconds during a hardware reset: [issue #72](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/72).
 
 ---
 [← Prev](loading.md) · [Home](index.md) · [Next →](kernel-driver.md)

@@ -66,7 +66,7 @@ bus.emit(Message("enclosure.mouth.text", {"text": "hello"}))
 bus.close()
 ```
 
-Images have a limit: `enclosure.mouth.display` needs a string in `clearPrev`. See [Known limits](docs/bus-messages.md#known-limits).
+Images have a limit: `enclosure.mouth.display` fails if `clearPrev` is a boolean. Send a string, or leave the key out. See [Known limits](docs/bus-messages.md#known-limits).
 
 ## Documentation
 
