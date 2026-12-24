@@ -11,10 +11,10 @@ OVOS PHAL plugin for the Mycroft Mark 1 faceplate. It turns bus messages into fa
 | `ovos_PHAL_plugin_mk1/driver.py` | `SysfsReader` and `SysfsWriter` for the `mark1-faceplate` kernel driver |
 | `ovos_PHAL_plugin_mk1/firmware.py` | Clone, build and flash of the Arduino firmware |
 | `tests/` | Pytest suite with stubbed hardware; `conftest.py` has `plugin_factory` |
-| `docs/` | User documentation; `docs/check_examples.py` compares its tables with the source |
+| `docs/` | User documentation; `docs/check_examples.py` compares the tables that mirror the code with the source |
 | `protocols.txt` | Serial protocol of the Arduino |
 
-The base class `PHALPlugin` of `ovos-plugin-manager` binds the `enclosure.*` and `recognizer_loop:*` topics.
+The base class `PHALPlugin` of `ovos-plugin-manager` binds the `recognizer_loop:*` topics. It also binds the `enclosure.*` topics for the eyes, mouth, system, weather, reset and internet warning. `ovos_PHAL_plugin_mk1/__init__.py` binds the other topics, such as `enclosure.eyes.rgb.get`, `enclosure.firmware.version.get` and `enclosure.firmware.update`.
 
 ## Commands
 

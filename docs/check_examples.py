@@ -151,6 +151,19 @@ for row in table("docs/bus-messages.md", "Topic", "Handler", "Data"):
     check(f"data of {topic}", documented, data_keys(handler))
     check(f"commands of {topic}", set(code(row[3])), commands(handler))
 
+# each handler of the base class topics has a row, and each documented handler exists
+OWN_ONLY = {"on_music", "on_display_date", "on_display_time"}  # bound by the plugin, not by PHALPlugin
+rows = [*table("docs/bus-messages.md", "Topic", "Handler", "Data"),
+        *table("docs/bus-messages.md", "Topic", "Handler", "Effect")]
+own_topics = {c.args[0].value for c in calls(TREES["__init__"], "on", "once")}
+documented = {code(r[1])[0] for r in rows if code(r[0])[0] not in own_topics}
+check("handlers that the plugin does not have", documented - set(plugin), set())
+documented.add("on_no_internet")  # in prose
+check("on_* handlers with a row", sorted(documented - OWN_ONLY),
+      sorted({h for h in plugin if h.startswith("on_")} - OWN_ONLY))
+check("enclosure.notify.no_internet is named",
+      "`enclosure.notify.no_internet`" in (ROOT / "docs/bus-messages.md").read_text(), True)
+
 # own subscriptions
 own = {(c.args[0].value, c.args[1].attr) for c in calls(TREES["__init__"], "on", "once")}
 documented = {(code(r[0])[0], code(r[1])[0]) for r in table("docs/bus-messages.md", "Topic", "Handler", "Effect")
@@ -179,28 +192,72 @@ check("faceplate lines", {code(r[0])[0]: set(code(r[1]))
 
 # input events of the kernel driver
 input_names = {env[n]: n for n in ("BTN_0", "KEY_VOICECOMMAND", "KEY_VOLUMEUP", "KEY_VOLUMEDOWN")}
-source = {input_names[code_]: line for code_, line in env["INPUT_KEYS"].items()}
-documented = {code(r[0])[0]: code(r[1])[0] for r in table("docs/kernel-driver.md", "Input event", "Same as")}
-check("input keys", {k: v for k, v in documented.items() if k not in ("REL_DIAL", "KEY_MICMUTE")}, source)
+source = {input_names[code_]: {line} for code_, line in env["INPUT_KEYS"].items()}
+for n in ast.walk(methods("driver", "SysfsReader")["process_input"]):
+    if isinstance(n, ast.If):
+        for name in ("REL_DIAL", "KEY_MICMUTE"):
+            if any(getattr(x, "id", None) == name for x in ast.walk(n.test)):
+                source[name] = set(strings(ast.Module(body=n.body, type_ignores=[])))
+documented = {code(r[0])[0]: set(code(r[1])) for r in table("docs/kernel-driver.md", "Input event", "Same as")}
+check("input events", documented, source)
 
 # attributes and limits of the kernel driver
 writer = methods("driver", "SysfsWriter")
-source = {c.args[0].value for m in writer.values() for c in calls(m, "_set")}
-documented = {a for r in table("docs/kernel-driver.md", "Faceplate command") for a in code(r[1])}
-check("sysfs attributes", documented, source)
-documented = {c for r in table("docs/kernel-driver.md", "Faceplate command") for c in code(r[0])}
-source = {f"mouth.{m}" for m in env["MOUTH_MODES"]} | {f"eyes.{a}" for a in env["EYE_ANIMATIONS"]}
-check("mouth modes and eye animations are listed", source - documented, set())
-limits = {r[0]: int(re.findall(r"\d+", r[1])[-1]) for r in table("docs/kernel-driver.md", "Value", "Limit")}
-check("limits", list(limits.values()), [env[n] for n in (
-    "MOUTH_TEXT_MAX", "FIRMWARE_FILL_MAX", "FIRMWARE_VOLUME_MAX", "FIRMWARE_LEVEL_MAX", "SPIN_MAX_MS")])
+
+
+def attributes(node):
+    """The sysfs attributes that the code under a node writes."""
+    found = {c.args[0].value for c in calls(node, "_set")}
+    for helper in ("_icon", "_weather"):
+        if any(calls(node, helper)):
+            found |= attributes(writer[helper])
+    return found
+
+
+def branches(method):
+    """(command names, body) of each branch of a method that tests `name`."""
+    for n in ast.walk(writer[method]):
+        if isinstance(n, ast.If) and isinstance(n.test, ast.Compare) \
+                and getattr(n.test.left, "id", None) == "name":
+            right = n.test.comparators[0]
+            if isinstance(right, ast.Name):
+                names = env[right.id]
+            else:
+                names = strings(right)
+            yield names, ast.Module(body=n.body, type_ignores=[])
+
+
+source = {prefix + name: attributes(body)
+          for method, prefix in (("execute", ""), ("_eyes", "eyes."), ("_mouth", "mouth."))
+          for names, body in branches(method) if attributes(body)
+          for name in names}
+documented = {c: set(code(r[1])) for r in table("docs/kernel-driver.md", "Faceplate command") for c in code(r[0])}
+for command in sorted({*documented, *source}):
+    check(f"attributes of {command}", documented.get(command), source.get(command))
+documented = {COMMAND.search(r[0]).group(0): [int(n) for n in re.findall(r"\d+", r[1])]
+              for r in table("docs/kernel-driver.md", "Value", "Limit")}
+check("limits", documented, {"mouth.text": [env["MOUTH_TEXT_MAX"]],
+                             "eyes.fill": [0, env["FIRMWARE_FILL_MAX"]],
+                             "eyes.volume": [0, env["FIRMWARE_VOLUME_MAX"]],
+                             "eyes.level": [0, env["FIRMWARE_LEVEL_MAX"]],
+                             "eyes.spin": [env["SPIN_MAX_MS"]]})
 
 # firmware
 page = (ROOT / "docs/firmware.md").read_text()
-for name in ("SUPPORTED_FIRMWARE_VERSION", "PIO_ENV", "AVRDUDE_PARTNO", "AVRDUDE_PROGRAMMER"):
+for name in ("SUPPORTED_FIRMWARE_VERSION", "FIRMWARE_TAG", "PIO_ENV", "AVRDUDE_PARTNO", "AVRDUDE_PROGRAMMER"):
     check(f"firmware.md names {name}", env[name] in page, True)
+sent = {}
+for c in calls(TREES["__init__"], "Message", "reply"):
+    if len(c.args) > 1 and isinstance(c.args[1], ast.Dict) and c.args[0].value.startswith("enclosure.firmware."):
+        sent.setdefault(c.args[0].value, set()).update(k.value for k in c.args[1].keys)
+check("version reply keys", {code(r[0])[0] for r in table("docs/firmware.md", "Key", "Value")},
+      sent.pop("enclosure.firmware.version"))
+check("update messages", {code(r[0])[0]: set(code(r[1]))
+                          for r in table("docs/firmware.md", "Topic", "Data", "When")}, sent)
 
 for error in errors:
     print("DIFF", error)
+print("not compared: the topic names that PHALPlugin binds (they are in ovos-plugin-manager),")
+print("the pin table of hardware.md (from Mark_1_User_Guide.pdf) and the prose columns")
 print(f"compared: {checked}, differences: {len(errors)}")
 sys.exit(1 if errors else 0)

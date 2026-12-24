@@ -138,7 +138,7 @@ With the kernel driver, the mic mute key sends `mycroft.mic.mute.toggle`.
 
 - **PNG images.** The plugin does not handle `enclosure.mouth.display_image`, the message of `EnclosureAPI.mouth_display_png()`.
 - **Weather icon.** The icon string is 32 columns wide. With the serial backend, the icon does not show: [issue #55](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/55).
-- **Smile.** The stock firmware does not implement `mouth.smile`: [protocol page of the kernel driver](https://github.com/OpenVoiceOS/mycroft-mark1-dkms/blob/dev/docs/protocol.md).
+- **Smile.** With the serial backend, `enclosure.mouth.smile` does not change the mouth, because the stock firmware does not implement `mouth.smile`: [protocol page of the kernel driver](https://github.com/OpenVoiceOS/mycroft-mark1-dkms/blob/dev/docs/protocol.md). The [kernel driver](kernel-driver.md) draws a smile icon.
 - **Long images.** The serial backend splits a long command at a fixed position, and the second part can be too long: [issue #47](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/47).
 - **Version request.** The serial backend writes `version`, which the stock firmware does not answer. `enclosure.started` does not follow from it: [issue #54](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/54).
 - **Serial read errors.** The reader retries with no delay and does not open the port again: [issue #52](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-mk1/issues/52).
