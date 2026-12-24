@@ -193,13 +193,14 @@ check("faceplate lines", {code(r[0])[0]: set(code(r[1]))
 # input events of the kernel driver
 input_names = {env[n]: n for n in ("BTN_0", "KEY_VOICECOMMAND", "KEY_VOLUMEUP", "KEY_VOLUMEDOWN")}
 source = {input_names[code_]: {line} for code_, line in env["INPUT_KEYS"].items()}
-for n in ast.walk(methods("driver", "SysfsReader")["process_input"]):
-    if isinstance(n, ast.If):
-        for name in ("REL_DIAL", "KEY_MICMUTE"):
-            if any(getattr(x, "id", None) == name for x in ast.walk(n.test)):
-                source[name] = set(strings(ast.Module(body=n.body, type_ignores=[])))
+process_input = methods("driver", "SysfsReader")["process_input"]
+for n in ast.walk(process_input):
+    if isinstance(n, ast.If) and any(getattr(x, "id", None) == "REL_DIAL" for x in ast.walk(n.test)):
+        source["REL_DIAL"] = set(strings(ast.Module(body=n.body, type_ignores=[])))
 documented = {code(r[0])[0]: set(code(r[1])) for r in table("docs/kernel-driver.md", "Input event", "Same as")}
 check("input events", documented, source)
+for topic in topics(process_input):  # keys that send a bus message and no faceplate line
+    check(f"kernel-driver.md names {topic}", f"`{topic}`" in (ROOT / "docs/kernel-driver.md").read_text(), True)
 
 # attributes and limits of the kernel driver
 writer = methods("driver", "SysfsWriter")
@@ -246,6 +247,8 @@ check("limits", documented, {"mouth.text": [env["MOUTH_TEXT_MAX"]],
 page = (ROOT / "docs/firmware.md").read_text()
 for name in ("SUPPORTED_FIRMWARE_VERSION", "FIRMWARE_TAG", "PIO_ENV", "AVRDUDE_PARTNO", "AVRDUDE_PROGRAMMER"):
     check(f"firmware.md names {name}", env[name] in page, True)
+supported = next(r[1] for r in table("docs/firmware.md", "Key", "Value") if code(r[0]) == ["supported"])
+check("supported firmware version", supported, f"`{json.dumps(env['SUPPORTED_FIRMWARE_VERSION'])}`")
 sent = {}
 for c in calls(TREES["__init__"], "Message", "reply"):
     if len(c.args) > 1 and isinstance(c.args[1], ast.Dict) and c.args[0].value.startswith("enclosure.firmware."):

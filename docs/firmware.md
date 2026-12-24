@@ -30,7 +30,7 @@ The update needs the [admin plugin](loading.md#admin-plugin) and the serial back
 - PlatformIO, with the `pio` command on the `PATH`.
 - An internet connection to get the source.
 
-Send `enclosure.firmware.update` with `{"tag": "master"}`. The key `tag` names a git ref of the firmware repository. Its default is `v1.4.2`, but the firmware repository has no such tag. Thus an update without `tag` fails at the `checkout` step. The branch `master` of the firmware repository holds firmware 1.4.2.
+Send `enclosure.firmware.update` with `{"tag": "origin/master"}`. The key `tag` names a git ref of the firmware repository. Its default is `v1.4.2`, but the firmware repository has no such tag. Thus an update without `tag` fails at the `checkout` step. The branch `master` of the firmware repository holds firmware 1.4.2. Do not send `master` alone. It selects the local branch of the clone, and a fetch does not move that branch.
 
 The plugin does these steps:
 

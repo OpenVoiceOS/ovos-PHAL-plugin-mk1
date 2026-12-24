@@ -26,7 +26,7 @@ The user that runs OVOS must be in the `gpio` group. The udev rule of the driver
 
 ## Input
 
-The button, the knob and the mic mute key come from the input device `Mycroft Mark 1 faceplate`. Each event does the same as a [line from the faceplate](bus-messages.md#lines-from-the-faceplate).
+The button, the knob and the mic mute key come from the input device `Mycroft Mark 1 faceplate`. Each button and knob event does the same as a [line from the faceplate](bus-messages.md#lines-from-the-faceplate). The mic mute key has no such line. It sends the bus message `mycroft.mic.mute.toggle`.
 
 | Input event | Same as |
 | :--- | :--- |
@@ -35,7 +35,6 @@ The button, the knob and the mic mute key come from the input device `Mycroft Ma
 | `KEY_VOLUMEUP` | `volume.up` |
 | `KEY_VOLUMEDOWN` | `volume.down` |
 | `REL_DIAL` | `volume.up` or `volume.down` |
-| `KEY_MICMUTE` | `mycroft.mic.mute.toggle` |
 
 Menu lines such as `unit.reboot` come from the `event` attribute. The firmware version comes from the `firmware` attribute.
 
